@@ -14,6 +14,13 @@ medley or distance medley) with coach-entered times, and returns:
 
 Locks ("Smith anchors") and exclusions ("Jones out") are supported.
 
+**Whole meet mode** solves every relay at a meet together. The coach picks the relays being run,
+marks which pairs overlap on the schedule, and sets the event limit per athlete (individual events
+count against it). The tool returns the fastest plan for all relays at once with no runner in two
+overlapping relays and nobody over their limit, how much those rules cost compared with picking
+each relay on its own, who runs what, and the next fastest meet plans. Locks and exclusions work
+per relay, and "out for the meet" removes a runner from everything.
+
 ## Run it
 
 ```bash
@@ -46,6 +53,7 @@ A CSV with a `runner` column plus any of these (blank means unknown). Times may 
 | --- | --- |
 | `open_100`, `open_200`, `open_400`, `open_800`, `open_1200`, `open_1600` | Open (individual race) times |
 | `open_hurdles` | Open hurdle time (110 mH for men, 100 mH for women), used for the shuttle hurdle relay |
+| `individual_events` | Optional: how many individual events the runner is entered in at the meet (counts against the event limit in whole meet mode) |
 | `<relay>_leg<n>`, e.g. `4x100_leg3`, `4x400_leg1`, `SMR_leg2` (relay keys: `4x100`, `4x200`, `4x400`, `4x800`, `SHR`, `SMR`, `DMR`) | A known split for that exact leg; used as is |
 
 See [`sample_data.csv`](sample_data.csv) for a made-up roster.
@@ -91,6 +99,15 @@ All factors default to 1.0. These defaults are rough starting guesses; the coach
 directly, and every solve checks that the two agree. Locks and exclusions are applied as
 infinite costs.
 
+**Whole meet** (`meet.py`): an integer program over x(r, i, j) = 1 if runner i runs leg j of relay
+r. It minimizes the total predicted time of all relays subject to: every leg of every relay gets
+exactly one runner; a runner runs at most one leg of a relay; for each overlapping pair of relays a
+runner is in at most one of them; and each runner is in at most (event limit − individual events)
+relays. It is solved with `scipy.optimize.milp` (the HiGHS solver), which ships with scipy and runs
+in the browser build too (PuLP and OR-Tools don't run under Pyodide). The next fastest plans come
+from re-solving with a cut that forbids each plan already found. The tests check every answer
+against a branch-and-bound search over all combinations of per-relay lineups.
+
 ## Code layout
 
 | File | What it does |
@@ -98,13 +115,12 @@ infinite costs.
 | `model.py` | Relay definitions: legs, leg types, distances |
 | `times.py` | Time parsing, roster loading, and the cost matrix from splits or converted open times |
 | `solver.py` | Brute force, Hungarian, top-k ranking, preferred-lineup comparison, sensitivity |
-| `app.py` | The Streamlit page |
+| `meet.py` | Whole-meet integer program, next fastest meet plans, brute-force checker |
+| `app.py` | The Streamlit page (one relay or whole meet) |
 | `tests/` | Solver agreement, constraints, conversions, and an app smoke test |
 | `sample_data.csv` | A made-up roster for the demo |
 | `web/index.html` | Page that runs the app in the browser for GitHub Pages |
 
 ## Later
 
-- Solving several relays at once with no runner in two overlapping relays, plus per-meet event
-  limits (an integer program with PuLP or OR-Tools).
 - Baton exchange quality for specific pairs of runners.
